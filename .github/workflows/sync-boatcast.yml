@@ -1,1 +1,53 @@
+name: Sync BOATCAST original exhibition data
 
+on:
+  workflow_dispatch:
+    inputs:
+      race_date:
+        description: "取得日 YYYY-MM-DD（空欄なら今日）"
+        required: false
+        type: string
+  schedule:
+    - cron: "17 * * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: boatcast-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          tools: composer:v2
+
+      - name: Install scraper
+        run: composer require boatrace/scraper-boatcast:^0.3 --no-interaction --prefer-dist
+
+      - name: Fetch BOATCAST data
+        env:
+          RACE_DATE: ${{ inputs.race_date }}
+        run: php sync_boatcast.php
+
+      - name: Save data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/boatcast/*.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update BOATCAST exhibition data"
+            git push
+          fi
