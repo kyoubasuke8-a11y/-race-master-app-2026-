@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-require __DIR__ . '/../vendor/autoload.php';
+require __DIR__ . '/vendor/autoload.php';
 
 use Boatrace\BoatcastScraper\BoatcastScraper;
 
@@ -52,7 +52,7 @@ foreach (array_keys($stadiums) as $stadiumNumber) {
     }
 }
 
-$dir = __DIR__ . '/../data/boatcast';
+$dir = __DIR__ . '/data/boatcast';
 if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
     throw new RuntimeException('出力フォルダを作成できません');
 }
