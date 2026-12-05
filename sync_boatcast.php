@@ -1,63 +1,35 @@
-<?php
-declare(strict_types=1);
+name: Sync BOATCAST
 
-require __DIR__ . '/vendor/autoload.php';
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 * * * *'
 
-use Boatrace\BoatcastScraper\BoatcastScraper;
+permissions:
+  contents: write
 
-date_default_timezone_set('Asia/Tokyo');
-$date = getenv('RACE_DATE') ?: (new DateTimeImmutable('now', new DateTimeZone('Asia/Tokyo')))->format('Y-m-d');
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
-$stadiums = BoatcastScraper::scrapeStadium($date)->getValue();
-if (!is_array($stadiums)) {
-    throw new RuntimeException('BOATCAST開催場一覧を取得できませんでした');
-}
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
 
-$out = [
-    'date' => $date,
-    'source' => 'BOATCAST',
-    'updated_at' => (new DateTimeImmutable('now', new DateTimeZone('Asia/Tokyo')))->format(DateTimeInterface::ATOM),
-    'stadiums' => [],
-    'errors' => [],
-];
+      - name: Install BOATCAST scraper
+        run: composer require boatrace/scraper-boatcast:^0.3.0 --no-interaction
 
-foreach (array_keys($stadiums) as $stadiumNumber) {
-    $stadiumNumber = (int)$stadiumNumber;
-    $out['stadiums'][(string)$stadiumNumber] = ['races' => []];
+      - name: Fetch exhibition data
+        run: php sync_boatcast.php
 
-    for ($raceNumber = 1; $raceNumber <= 12; $raceNumber++) {
-        try {
-            $race = BoatcastScraper::scrapeTime($date, $stadiumNumber, $raceNumber)->getValue();
-            if (!is_array($race) || !isset($race['racers']) || !is_array($race['racers'])) {
-                continue;
-            }
-            $racers = [];
-            foreach ($race['racers'] as $boatNumber => $racer) {
-                $racers[(string)$boatNumber] = [
-                    'entry_number' => $racer['entry_number'] ?? null,
-                    'lap_time' => $racer['lap_time'] ?? null,
-                    'half_lap_time' => $racer['half_lap_time'] ?? null,
-                    'turn_time' => $racer['turn_time'] ?? null,
-                    'straight_time' => $racer['straight_time'] ?? null,
-                ];
-            }
-            $out['stadiums'][(string)$stadiumNumber]['races'][(string)$raceNumber] = ['racers' => $racers];
-        } catch (Throwable $e) {
-            $out['errors'][] = [
-                'stadium_number' => $stadiumNumber,
-                'race_number' => $raceNumber,
-                'message' => $e->getMessage(),
-            ];
-        }
-    }
-}
-
-$dir = __DIR__ . '/data/boatcast';
-if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-    throw new RuntimeException('出力フォルダを作成できません');
-}
-$file = $dir . '/' . $date . '.json';
-$tmp = $file . '.tmp';
-file_put_contents($tmp, json_encode($out, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
-rename($tmp, $file);
-echo 'Saved ' . $file . PHP_EOL;
+      - name: Save data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/boatcast/
+          git diff --cached --quiet || git commit -m "Update BOATCAST data"
+          git push
